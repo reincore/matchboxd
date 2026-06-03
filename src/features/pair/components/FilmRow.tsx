@@ -3,6 +3,7 @@ import { Poster } from '../../../components/Poster';
 import { Pill } from '../../../components/ui/Pill';
 import { SurfaceCard } from '../../../components/ui/SurfaceCard';
 import type { ItemSource, PairWatchlistItem } from '../../../services/pairWatchlists';
+import { trackEvent } from '../../../services/analytics';
 import { buildJustWatchSearchUrlForCountry } from '../../../services/countryDetection';
 import { formatCount } from '../filters';
 
@@ -54,10 +55,11 @@ export interface FilmRowProps {
   userA: string;
   userB: string;
   country: string;
+  position: number;
 }
 
 export const FilmRow = memo(function FilmRow({
-  item, userA, userB, country,
+  item, userA, userB, country, position,
 }: FilmRowProps) {
   const jwUrl = buildJustWatchSearchUrlForCountry(item.title, item.year, country);
 
@@ -116,6 +118,15 @@ export const FilmRow = memo(function FilmRow({
             href={jwUrl}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={() => {
+              trackEvent('justwatch_click', {
+                route: 'pair-results',
+                country,
+                item_source: item.source,
+                has_year: typeof item.year === 'number',
+                position,
+              });
+            }}
             className="text-[12px] xl:text-[13px] font-medium text-accent-soft hover:text-accent transition-colors inline-flex items-center gap-1 focus-ring rounded"
           >
             Search JustWatch

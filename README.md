@@ -18,7 +18,9 @@
   <a href="https://github.com/reincore/matchboxd">Repository</a>
 </p>
 
-Matchboxd is a lightweight web app that compares two public Letterboxd watchlists and builds one shortlist you can actually use. Enter two usernames, get the overlap first, add a few near-miss picks from each person, and open JustWatch searches in the detected or selected country.
+Matchboxd is a lightweight MVP that compares two public Letterboxd watchlists and builds one shortlist you can actually use. Enter two usernames, get the overlap first, add a few near-miss picks from each person, and open JustWatch searches in the detected or selected country.
+
+The current product is intentionally narrow. Letterboxd is the first acquisition wedge and taste-data source, not necessarily the long-term center of the product. The larger strategic question is whether Matchboxd should grow into a broader social entertainment, taste-matching, group decision, or watch-planning product before any large feature investment.
 
 ## What The App Does
 
@@ -36,6 +38,15 @@ The live app intentionally keeps the product small:
 `landing -> pair-loading -> pair-results`
 
 There are no accounts, no database-backed history, and no saved matches beyond the small session state stored in local storage for the current browser.
+
+## Strategic Status
+
+- Current product: public Letterboxd watchlist comparison for two people.
+- Current constraints: solo developer, low operating budget, and no planned large build without validation or outside funding.
+- Current dependency risk: public Letterboxd HTML scraping is useful for the MVP, but brittle as a commercial foundation.
+- Current validation priority: understand whether this is a standalone product, a social entertainment wedge, an indie utility, or a VC-scale consumer/social opportunity.
+- Strategy handoff package: see [docs/strategy-research-package.md](docs/strategy-research-package.md) for the browse-enabled LLM research prompt and context.
+- Product orchestration playbook: see [docs/product-orchestration/README.md](docs/product-orchestration/README.md) for the advisory evidence loop, event contract, agent prompts, weekly memo template, and Sheets-ready evidence hub.
 
 ## How Matching Works
 
@@ -81,6 +92,9 @@ worker/
 .github/workflows/
   ci.yml                      typecheck, test, build
   deploy.yml                  GitHub Pages deploy
+docs/
+  strategy-research-package.md  product strategy research handoff prompt
+  product-orchestration/         advisory product-intelligence loop and evidence hub
 ```
 
 ## Brand Mark Note
@@ -127,6 +141,9 @@ Important: Matchboxd is a client-side app. Any `VITE_*` variable ends up in the 
 | `VITE_LETTERBOXD_PROXY_BASE_URL` | Base URL for a custom proxy or Worker that accepts `?url=` and returns raw HTML | *(empty)* |
 | `VITE_ENABLE_PUBLIC_PROXY_FALLBACKS` | Allows public proxy fallbacks after controlled proxies fail | `false` |
 | `VITE_APP_BASE_PATH` | Base path for the deployed SPA | `/` |
+| `VITE_POSTHOG_API_KEY` | Optional public PostHog project API key; leave empty to disable product analytics | *(empty)* |
+| `VITE_POSTHOG_HOST` | PostHog capture host | `https://us.i.posthog.com` |
+| `VITE_APP_VERSION` | Optional release label attached to analytics payloads | *(empty)* |
 
 Deprecated aliases are still supported for one migration pass:
 
@@ -157,10 +174,49 @@ npm run build
 The repository also includes:
 
 - integration coverage for the app flow
-- service tests for filtering, pairing, country detection, and proxy behavior
-- worker tests for origin and target allowlists
+- service tests for filtering, pair selection, pairing, country detection, and proxy behavior
+- worker tests for origin allowlists, target allowlists, health checks, and successful proxy responses
 
 GitHub Actions runs these checks on `pull_request` and on pushes to `main` via `.github/workflows/ci.yml`.
+
+## Analytics And Validation Inputs
+
+Matchboxd includes lightweight first-party product event instrumentation through a small PostHog-compatible wrapper. It is disabled by default and sends nothing unless `VITE_POSTHOG_API_KEY` is configured.
+
+Available signals:
+
+- Cloudflare zone analytics after DNS proxying: traffic, cache, threats, bot traffic, country, and device signals
+- Cloudflare Worker analytics: proxy request volume, latency, and error rates
+- PostHog product events once `VITE_POSTHOG_API_KEY` is configured
+- GitHub repository insights: stars, clones, visitors, and referrers
+- GitHub Pages and Actions history: deploy/build health, but not product usage
+
+Currently implemented product events:
+
+- `landing_view`
+- `pair_start`
+- `pair_success`
+- `pair_failure`
+- `results_filter_changed`
+- `justwatch_click`
+- `restart_clicked`
+
+Future events to add only when the corresponding UI exists:
+
+- `share_clicked` if sharing is added
+- `feedback_submitted`
+- `save_pair_clicked`
+- `add_friend_clicked`
+
+Do not claim activation, retention, conversion, or willingness-to-pay data until it comes from analytics exports, interviews, or explicit validation tests.
+
+The current product-orchestration setup is intentionally manual before platform automation:
+
+- `docs/product-orchestration/matchboxd-evidence-hub.xlsx` is a Google Sheets-ready evidence hub template.
+- `docs/product-orchestration/event-contract.md` defines the product event contract to implement before relying on behavior analytics.
+- `docs/product-orchestration/agent-playbook.md` and `weekly-memo-template.md` define the weekly advisory agent loop.
+- `docs/product-orchestration/implementation-workflow.md` extends the loop with Implementation Planner, Developer, Tester, and Verifier / Release Gate roles.
+- n8n, Make, GitHub Actions, or Apps Script should be added only after the manual weekly loop proves useful and repetitive.
 
 ## Deployment
 
@@ -204,6 +260,7 @@ VITE_LETTERBOXD_PROXY_BASE_URL=https://<your-worker>.workers.dev/
 - JustWatch links are search URLs, not guaranteed deep links to an exact title page.
 - The controlled worker path is the preferred production setup.
 - Public proxy fallbacks are intentionally opt-in.
+- Recent repo-side security work added `/.well-known/security.txt`, GitHub security policy files, and refreshed Open Graph/Twitter share preview assets. Some security and bot settings still depend on Cloudflare/GitHub dashboard configuration rather than app code.
 
 ## Common Failure Modes
 

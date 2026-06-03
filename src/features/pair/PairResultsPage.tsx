@@ -6,6 +6,7 @@ import { MiniSpinner } from '../../components/MiniSpinner';
 import { StepShell } from '../../components/StepShell';
 import { Button } from '../../components/Button';
 import { StatusPanel } from '../../components/ui/StatusPanel';
+import { trackEvent } from '../../services/analytics';
 import { FilterBar } from './components/FilterBar';
 import { FilmRow } from './components/FilmRow';
 import { EmptyState } from './components/EmptyState';
@@ -33,11 +34,15 @@ export function PairResultsPage() {
     updateCountry,
   } = usePairResultsState(items);
   const enrichedCount = items.filter((item) => item.enriched).length;
+  const restartFromResults = () => {
+    trackEvent('restart_clicked', { route: 'pair-results' });
+    reset();
+  };
 
   if (!counts && items.length === 0) {
     return (
       <StepShell>
-        <Header onRestart={reset} />
+        <Header onRestart={restartFromResults} />
         <main id="main" className="flex flex-1 items-center justify-center px-4">
           <StatusPanel
             align="center"
@@ -54,7 +59,7 @@ export function PairResultsPage() {
 
   return (
     <StepShell padded={false}>
-      <Header onRestart={reset} />
+      <Header onRestart={restartFromResults} />
       <main id="main" className="flex-1 px-4 pb-12 sm:px-6">
         <div className="max-w-5xl xl:max-w-6xl mx-auto w-full">
           <div className="mb-6 pt-2">
@@ -120,7 +125,7 @@ export function PairResultsPage() {
             <>
               <LayoutGroup>
                 <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4 xl:gap-5 mt-6">
-                  {filteredItems.map((item) => (
+                  {filteredItems.map((item, index) => (
                     <motion.li
                       key={item.slug}
                       layout
@@ -137,6 +142,7 @@ export function PairResultsPage() {
                         userA={userA}
                         userB={userB}
                         country={country}
+                        position={index + 1}
                       />
                     </motion.li>
                   ))}

@@ -6,6 +6,7 @@ import { StepShell } from '../../components/StepShell';
 import { Button } from '../../components/Button';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { StatusPanel } from '../../components/ui/StatusPanel';
+import { trackEvent } from '../../services/analytics';
 import type { PairWatchlistProgress } from '../../services/pairWatchlists';
 import { usePairingRun } from './hooks/usePairingRun';
 
@@ -14,10 +15,14 @@ export function PairLoadingPage() {
   const { progress, error, retry } = usePairingRun();
 
   const pct = computeProgress(progress);
+  const returnToLanding = () => {
+    trackEvent('restart_clicked', { route: 'pair-loading' });
+    setStep('landing');
+  };
 
   return (
     <StepShell>
-      <Header onRestart={() => setStep('landing')} />
+      <Header onRestart={returnToLanding} />
       <main id="main" className="flex flex-1 items-center px-4 sm:px-6">
         <div className="max-w-lg xl:max-w-xl mx-auto w-full py-8">
           <div className="mb-8">
@@ -33,7 +38,7 @@ export function PairLoadingPage() {
             <ErrorView
               message={error}
               onRetry={retry}
-              onBack={() => setStep('landing')}
+              onBack={returnToLanding}
             />
           ) : (
             <>

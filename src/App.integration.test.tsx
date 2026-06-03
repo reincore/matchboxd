@@ -14,6 +14,7 @@ import { PairResultsPage } from './features/pair/PairResultsPage';
 import { PairWatchlistError } from './services/pairWatchlists';
 
 const pairWatchlistsMock = vi.hoisted(() => vi.fn());
+const trackEventMock = vi.hoisted(() => vi.fn());
 
 vi.mock('framer-motion', async () => {
   const React = await import('react');
@@ -55,6 +56,10 @@ vi.mock('./services/pairWatchlists', async () => {
     pairWatchlists: pairWatchlistsMock,
   };
 });
+
+vi.mock('./services/analytics', () => ({
+  trackEvent: trackEventMock,
+}));
 
 interface RenderedTree {
   container: HTMLDivElement;
@@ -225,6 +230,7 @@ describe('Matchboxd app flow', () => {
 
   beforeEach(() => {
     pairWatchlistsMock.mockReset();
+    trackEventMock.mockReset();
     localStorage.clear();
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
       .IS_REACT_ACT_ENVIRONMENT = true;
@@ -262,6 +268,21 @@ describe('Matchboxd app flow', () => {
       expect(currentRender?.container.textContent).toContain('Shared Film');
       expect(document.querySelectorAll('main')).toHaveLength(1);
     });
+
+    await waitFor(() => {
+      expect(trackEventMock).toHaveBeenCalledWith('pair_start', { route: 'landing' });
+      expect(trackEventMock).toHaveBeenCalledWith('pair_success', expect.objectContaining({
+        route: 'pair-loading',
+        overlap_count: 1,
+        watchlist_a_count: 12,
+        watchlist_b_count: 14,
+        candidate_count: 1,
+        duration_ms: expect.any(Number),
+      }));
+    });
+
+    expect(JSON.stringify(trackEventMock.mock.calls)).not.toContain('alice');
+    expect(JSON.stringify(trackEventMock.mock.calls)).not.toContain('bob');
   });
 
   it('retries after a pairing failure and recovers', async () => {
@@ -281,6 +302,12 @@ describe('Matchboxd app flow', () => {
     await waitFor(() => {
       expect(currentRender?.container.textContent).toContain("We couldn't finish matching.");
     });
+
+    expect(trackEventMock).toHaveBeenCalledWith('pair_failure', expect.objectContaining({
+      route: 'pair-loading',
+      failure_type: 'unknown',
+      duration_ms: expect.any(Number),
+    }));
 
     const retryButton = Array.from(currentRender.container.querySelectorAll('button'))
       .find((button) => button.textContent?.includes('Try again'));
@@ -366,6 +393,12 @@ describe('Matchboxd app flow', () => {
       Simulate.change(countrySelect!);
     });
 
+    expect(trackEventMock).toHaveBeenCalledWith('results_filter_changed', {
+      route: 'pair-results',
+      filter_name: 'country',
+      filter_value: 'tr',
+    });
+
     const justWatchLinks = Array.from(
       currentRender.container.querySelectorAll<HTMLAnchorElement>('a'),
     ).filter((anchor) => anchor.textContent?.includes('Search JustWatch'));
@@ -373,6 +406,16 @@ describe('Matchboxd app flow', () => {
     expect(justWatchLinks).toHaveLength(2);
     justWatchLinks.forEach((anchor) => {
       expect(anchor.href).toContain('https://www.justwatch.com/tr/arama?q=');
+    });
+
+    await click(justWatchLinks[0]);
+
+    expect(trackEventMock).toHaveBeenCalledWith('justwatch_click', {
+      route: 'pair-results',
+      country: 'tr',
+      item_source: 'both',
+      has_year: true,
+      position: 1,
     });
   });
 

@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSession } from '../../app/SessionContext';
 import { Button } from '../../components/Button';
 import { Footer } from '../../components/Footer';
 import { Header } from '../../components/Header';
 import { StepShell } from '../../components/StepShell';
 import { FormField } from '../../components/ui/FormField';
+import { trackEvent } from '../../services/analytics';
 import { validateLetterboxdUsername } from '../../utils/slug';
 
 export function LandingPage() {
@@ -14,6 +15,10 @@ export function LandingPage() {
   const [error, setError] = useState<string | null>(null);
 
   const canSubmit = userA.trim().length > 0 && userB.trim().length > 0;
+
+  useEffect(() => {
+    trackEvent('landing_view', { route: 'landing' });
+  }, []);
 
   const submit = () => {
     const a = userA.trim().replace(/^@/, '');
@@ -33,6 +38,7 @@ export function LandingPage() {
       return;
     }
     setError(null);
+    trackEvent('pair_start', { route: 'landing' });
     setUsernames(a, b);
     setStep('pair-loading');
   };

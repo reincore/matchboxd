@@ -248,6 +248,36 @@ describe('sorting', () => {
     expect(sorted[0].slug).toBe('rated');
   });
 
+  it('keeps mutual matches before higher-rated one-sided near-misses', () => {
+    const sorted = sortPairItems([
+      makeItem({ slug: 'alice-only', source: 'userA', lbRating: 5.0 }),
+      makeItem({ slug: 'shared-good', source: 'both', lbRating: 4.1 }),
+      makeItem({ slug: 'shared-low', source: 'both', lbRating: 3.2 }),
+      makeItem({ slug: 'bob-only', source: 'userB', lbRating: 4.8 }),
+    ], 'rating');
+
+    expect(sorted.map((item) => item.slug)).toEqual([
+      'shared-good',
+      'shared-low',
+      'alice-only',
+      'bob-only',
+    ]);
+  });
+
+  it('keeps mutual matches first for non-rating sorts too', () => {
+    const sorted = sortPairItems([
+      makeItem({ slug: 'alice-a', title: 'Aardvark', source: 'userA' }),
+      makeItem({ slug: 'shared-z', title: 'Zulu', source: 'both' }),
+      makeItem({ slug: 'shared-m', title: 'Midsommar', source: 'both' }),
+    ], 'title');
+
+    expect(sorted.map((item) => item.slug)).toEqual([
+      'shared-m',
+      'shared-z',
+      'alice-a',
+    ]);
+  });
+
   it('does not mutate the original items array', () => {
     const original = [...items];
 

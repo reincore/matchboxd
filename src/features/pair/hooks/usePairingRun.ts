@@ -5,11 +5,53 @@ import {
   pairWatchlists,
   type PairWatchlistProgress,
 } from '../../../services/pairWatchlists';
+import { trackEvent } from '../../../services/analytics';
 
 const INITIAL_PROGRESS: PairWatchlistProgress = {
   stage: 'watchlists',
   message: 'Getting started…',
 };
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
+function causeCode(reason: unknown): string | null {
+  const cause = reason instanceof PairWatchlistError ? reason.cause : null;
+  if (!cause || typeof cause !== 'object' || !('code' in cause)) return null;
+  const code = (cause as { code?: unknown }).code;
+  return typeof code === 'string' ? code : null;
+}
+
+function classifyPairFailure(reason: unknown): string {
+  const code = causeCode(reason);
+  if (code === 'not-found') return 'missing_profile';
+  if (code === 'private') return 'private_watchlist';
+
+  const message = reason instanceof Error
+    ? reason.message.toLowerCase()
+    : String(reason ?? '').toLowerCase();
+
+  if (message.includes('identical') || message.includes('different letterboxd usernames')) {
+    return 'same_user';
+  }
+  if (message.includes('username')) return 'invalid_username';
+  if (message.includes('private')) return 'private_watchlist';
+  if (message.includes("couldn't find") || message.includes('couldn’t find')) {
+    return 'missing_profile';
+  }
+  if (message.includes('rate-limit') || message.includes('rate limited') || message.includes('proxy')) {
+    return 'proxy_error';
+  }
+  if (message.includes('blocked')) return 'letterboxd_blocked';
+  if (message.includes('parse')) return 'parse_error';
+  if (message.includes('empty watchlist') || message.includes('watchlist is empty')) {
+    return 'empty_watchlist';
+  }
+  return 'unknown';
+}
 
 export function usePairingRun() {
   const {
@@ -27,6 +69,7 @@ export function usePairingRun() {
 
   useEffect(() => {
     const runId = startPairingRun();
+    const startedAt = nowMs();
     let isMounted = true;
 
     setError(null);
@@ -49,10 +92,23 @@ export function usePairingRun() {
       },
     })
       .then((result) => {
+        trackEvent('pair_success', {
+          route: 'pair-loading',
+          overlap_count: result.counts.overlap,
+          watchlist_a_count: result.counts.watchlistA,
+          watchlist_b_count: result.counts.watchlistB,
+          candidate_count: result.items.length,
+          duration_ms: Math.round(nowMs() - startedAt),
+        });
         completePairingRun(runId, result);
       })
       .catch((reason) => {
         if (!isMounted) return;
+        trackEvent('pair_failure', {
+          route: 'pair-loading',
+          failure_type: classifyPairFailure(reason),
+          duration_ms: Math.round(nowMs() - startedAt),
+        });
         setError(
           reason instanceof PairWatchlistError
             ? reason.message

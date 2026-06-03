@@ -1,4 +1,4 @@
-import type { PairWatchlistItem } from '../../services/pairWatchlists';
+import type { ItemSource, PairWatchlistItem } from '../../services/pairWatchlists';
 
 export type MoodFilter =
   | 'all'
@@ -44,6 +44,12 @@ const CURRENT_YEAR = new Date().getFullYear();
 export const RECENT_THRESHOLD = CURRENT_YEAR - 5;
 export const SHORT_RUNTIME_CEILING = 100;
 export const HIGH_RATING_THRESHOLD = 4.0;
+
+const SOURCE_PRIORITY: Record<ItemSource, number> = {
+  both: 0,
+  userA: 1,
+  userB: 1,
+};
 
 export const DEFAULT_PAIR_RESULTS_FILTERS: PairResultsFilters = {
   mood: 'all',
@@ -120,24 +126,25 @@ export function sortPairItems(
   sort: SortOption,
 ): PairWatchlistItem[] {
   const copy = [...items];
-  switch (sort) {
-    case 'rating':
-      copy.sort(
-        (a, b) => (b.lbRating ?? -1) - (a.lbRating ?? -1) ||
+  copy.sort((a, b) => {
+    const sourceOrder = SOURCE_PRIORITY[a.source] - SOURCE_PRIORITY[b.source];
+    if (sourceOrder !== 0) return sourceOrder;
+
+    switch (sort) {
+      case 'rating':
+        return (b.lbRating ?? -1) - (a.lbRating ?? -1) ||
           (b.lbRatingCount ?? 0) - (a.lbRatingCount ?? 0) ||
-          a.slug.localeCompare(b.slug),
-      );
-      break;
-    case 'year-desc':
-      copy.sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || a.slug.localeCompare(b.slug));
-      break;
-    case 'runtime-asc':
-      copy.sort((a, b) => (a.runtime ?? 9999) - (b.runtime ?? 9999) || a.slug.localeCompare(b.slug));
-      break;
-    case 'title':
-      copy.sort((a, b) => a.title.localeCompare(b.title) || a.slug.localeCompare(b.slug));
-      break;
-  }
+          a.slug.localeCompare(b.slug);
+      case 'year-desc':
+        return (b.year ?? 0) - (a.year ?? 0) || a.slug.localeCompare(b.slug);
+      case 'runtime-asc':
+        return (a.runtime ?? 9999) - (b.runtime ?? 9999) || a.slug.localeCompare(b.slug);
+      case 'title':
+        return a.title.localeCompare(b.title) || a.slug.localeCompare(b.slug);
+      default:
+        return a.slug.localeCompare(b.slug);
+    }
+  });
   return copy;
 }
 

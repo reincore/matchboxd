@@ -34,3 +34,6 @@ export const RSS_ADAPTER: LegacyAdapter =
   LETTERBOXD_PROXY_MODE === 'custom' ? 'custom' : 'allorigins';
 export const RSS_BASE_URL: string = LETTERBOXD_PROXY_BASE_URL;
 export const APP_BASE_PATH: string = env.VITE_APP_BASE_PATH ?? '/';
+export const POSTHOG_API_KEY: string = env.VITE_POSTHOG_API_KEY ?? '';
+export const POSTHOG_HOST: string = env.VITE_POSTHOG_HOST ?? 'https://us.i.posthog.com';
+export const APP_VERSION: string = env.VITE_APP_VERSION ?? '';

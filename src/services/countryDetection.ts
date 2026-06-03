@@ -72,8 +72,13 @@ export const JUSTWATCH_COUNTRY_LIST: { code: string; name: string }[] =
 
 /** Localized JustWatch search paths. Fallback is 'search'. */
 export const JUSTWATCH_SEARCH_PATHS: Record<string, string> = {
-  tr: 'arama', de: 'Suche', fr: 'recherche', es: 'buscar',
+  tr: 'arama', br: 'busca', de: 'Suche', fr: 'recherche', es: 'buscar',
   it: 'cerca', pt: 'busca', nl: 'zoeken', pl: 'szukaj',
+};
+
+/** JustWatch URL paths that differ from their ISO country code. */
+export const JUSTWATCH_COUNTRY_PATHS: Record<string, string> = {
+  gb: 'uk',
 };
 
 // ---------------------------------------------------------------------------
@@ -251,11 +256,12 @@ export function buildJustWatchSearchUrlForCountry(
   countryCode: string,
 ): string {
   const country = JUSTWATCH_COUNTRIES.has(countryCode) ? countryCode : 'us';
+  const countryPath = JUSTWATCH_COUNTRY_PATHS[country] ?? country;
   const searchPath = JUSTWATCH_SEARCH_PATHS[country] ?? 'search';
   const query = [title, year ? String(year) : '']
     .filter(Boolean)
     .join(' ');
-  return `https://www.justwatch.com/${country}/${searchPath}?q=${encodeURIComponent(query)}`;
+  return `https://www.justwatch.com/${countryPath}/${searchPath}?q=${encodeURIComponent(query)}`;
 }
 
 /** Build a JustWatch search URL for the detected country. */

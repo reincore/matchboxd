@@ -174,4 +174,34 @@ describe('buildJustWatchSearchUrl', () => {
       'https://www.justwatch.com/tr/arama?q=Perfect%20Days%202023',
     );
   });
+
+  it('uses the JustWatch UK path for the gb country code', () => {
+    expect(buildJustWatchSearchUrlForCountry('Aftersun', 2022, 'gb')).toBe(
+      'https://www.justwatch.com/uk/search?q=Aftersun%202022',
+    );
+  });
+
+  it('uses the localized Brazil search path', () => {
+    expect(buildJustWatchSearchUrlForCountry('Central Station', 1998, 'br')).toBe(
+      'https://www.justwatch.com/br/busca?q=Central%20Station%201998',
+    );
+  });
+
+  it('keeps top traffic countries on valid search paths', () => {
+    expect(buildJustWatchSearchUrlForCountry('Shoplifters', 2018, 'ca')).toContain(
+      'https://www.justwatch.com/ca/search?q=',
+    );
+    expect(buildJustWatchSearchUrlForCountry('Shoplifters', 2018, 'us')).toContain(
+      'https://www.justwatch.com/us/search?q=',
+    );
+    expect(buildJustWatchSearchUrlForCountry('Shoplifters', 2018, 'sg')).toContain(
+      'https://www.justwatch.com/sg/search?q=',
+    );
+  });
+
+  it('falls back to the US path for unsupported country codes', () => {
+    expect(buildJustWatchSearchUrlForCountry('Inception', 2010, 'zz')).toBe(
+      'https://www.justwatch.com/us/search?q=Inception%202010',
+    );
+  });
 });
