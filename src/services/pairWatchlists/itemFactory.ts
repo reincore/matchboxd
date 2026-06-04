@@ -6,12 +6,14 @@ import {
 import { slugToTitle } from '../../utils/slug';
 import type {
   ItemSource,
+  PairWatchlistCandidate,
   PairWatchlistItem,
 } from './types';
 
 export function buildStubItem(
   slug: string,
   source: ItemSource,
+  placement: Pick<PairWatchlistCandidate, 'order' | 'sourceOrder'> = {},
 ): PairWatchlistItem {
   const meta = getListPageMeta(slug);
   return {
@@ -24,12 +26,15 @@ export function buildStubItem(
     letterboxdUrl: `https://letterboxd.com/film/${slug}/`,
     source,
     enriched: false,
+    order: placement.order,
+    sourceOrder: placement.sourceOrder,
   };
 }
 
 export function buildEnrichedItem(
   details: LetterboxdFilmDetails,
   source: ItemSource,
+  placement: Pick<PairWatchlistCandidate, 'order' | 'sourceOrder'> = {},
 ): PairWatchlistItem {
   return {
     slug: details.slug,
@@ -45,5 +50,7 @@ export function buildEnrichedItem(
     letterboxdUrl: `https://letterboxd.com/film/${details.slug}/`,
     source,
     enriched: true,
+    order: placement.order,
+    sourceOrder: placement.sourceOrder,
   };
 }

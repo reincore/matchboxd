@@ -68,9 +68,40 @@ export function usePairResultsState(items: PairWatchlistItem[]) {
     setHasCountryOverride(getCountryOverride() !== null);
   }, []);
 
+  const filterKey = [
+    filters.mood,
+    filters.sourceFilter,
+    filters.underOneHundred,
+    filters.highRatedOnly,
+    filters.sort,
+  ].join('|');
+  const itemStructureKey = items
+    .map((item) => [
+      item.slug,
+      item.source,
+      item.order ?? '',
+      item.sourceOrder ?? '',
+    ].join(':'))
+    .join('|');
+  const orderedSlugs = useMemo(
+    () => sortPairItems(filterPairItems(items, filters), filters.sort)
+      .map((item) => item.slug),
+    // Details may enrich in place; only user intent or candidate structure should reorder.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filterKey, itemStructureKey],
+  );
+  const itemBySlug = useMemo(
+    () => new Map(items.map((item) => [item.slug, item])),
+    [items],
+  );
   const filteredItems = useMemo(
-    () => sortPairItems(filterPairItems(items, filters), filters.sort),
-    [filters, items],
+    () => filterPairItems(
+      orderedSlugs
+        .map((slug) => itemBySlug.get(slug))
+        .filter((item): item is PairWatchlistItem => item !== undefined),
+      filters,
+    ),
+    [filters, itemBySlug, orderedSlugs],
   );
 
   return {

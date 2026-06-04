@@ -158,6 +158,7 @@ Deprecated aliases are still supported for one migration pass:
 | `npm run build` | Type-checks and builds the production bundle |
 | `npm run preview` | Serves the production build locally |
 | `npm run lint` | Runs TypeScript type-checking with no emit |
+| `npm run perf:selection` | Regenerates the deterministic before/after selection benchmark report |
 | `npm test` | Runs the full Vitest suite once |
 | `npm run test:watch` | Runs Vitest in watch mode |
 
@@ -200,6 +201,7 @@ Currently implemented product events:
 - `results_filter_changed`
 - `justwatch_click`
 - `restart_clicked`
+- `performance_metric`
 
 Future events to add only when the corresponding UI exists:
 

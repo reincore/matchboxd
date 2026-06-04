@@ -9,7 +9,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "lint": "tsc -b --noEmit",
-    "test": "vitest run",
+    "perf:selection": "node scripts/performance/selection-benchmark.mjs --write",
+    "test": "vitest run --cache=false --pool=forks --maxWorkers=1 --minWorkers=1 --no-file-parallelism",
     "test:watch": "vitest"
   },
   "dependencies": {

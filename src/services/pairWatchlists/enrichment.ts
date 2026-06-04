@@ -38,10 +38,10 @@ export async function enrichPairCandidates(
   const details = await runWithConcurrency(
     candidates,
     detailConcurrency,
-    async ({ slug, source }) => {
+    async ({ slug, source, order, sourceOrder }) => {
       try {
         const details = await scrapeFilm(slug);
-        const item = buildEnrichedItem(details, source);
+        const item = buildEnrichedItem(details, source, { order, sourceOrder });
         onItem?.(item);
         return item;
       } catch {

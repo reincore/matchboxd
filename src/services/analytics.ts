@@ -11,7 +11,8 @@ export type AnalyticsEventName =
   | 'pair_failure'
   | 'results_filter_changed'
   | 'justwatch_click'
-  | 'restart_clicked';
+  | 'restart_clicked'
+  | 'performance_metric';
 
 export type AnalyticsPropertyValue = string | number | boolean | null | undefined;
 export type AnalyticsProperties = Record<string, AnalyticsPropertyValue>;

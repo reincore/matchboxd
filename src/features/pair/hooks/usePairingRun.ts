@@ -6,17 +6,12 @@ import {
   type PairWatchlistProgress,
 } from '../../../services/pairWatchlists';
 import { trackEvent } from '../../../services/analytics';
+import { measureDuration, nowMs } from '../../../services/performanceMetrics';
 
 const INITIAL_PROGRESS: PairWatchlistProgress = {
   stage: 'watchlists',
   message: 'Getting started…',
 };
-
-function nowMs(): number {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : Date.now();
-}
 
 function causeCode(reason: unknown): string | null {
   const cause = reason instanceof PairWatchlistError ? reason.cause : null;
@@ -98,7 +93,10 @@ export function usePairingRun() {
           watchlist_a_count: result.counts.watchlistA,
           watchlist_b_count: result.counts.watchlistB,
           candidate_count: result.items.length,
-          duration_ms: Math.round(nowMs() - startedAt),
+          user_a_only_count: result.counts.userAOnly,
+          user_b_only_count: result.counts.userBOnly,
+          detail_fetches_before_first_render: result.counts.enriched,
+          duration_ms: measureDuration(startedAt),
         });
         completePairingRun(runId, result);
       })
@@ -107,7 +105,7 @@ export function usePairingRun() {
         trackEvent('pair_failure', {
           route: 'pair-loading',
           failure_type: classifyPairFailure(reason),
-          duration_ms: Math.round(nowMs() - startedAt),
+          duration_ms: measureDuration(startedAt),
         });
         setError(
           reason instanceof PairWatchlistError

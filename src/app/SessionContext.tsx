@@ -36,6 +36,7 @@ interface SessionContextValue extends SessionState {
     counts: PairWatchlistCounts,
   ) => boolean;
   applyPairingItem: (runId: number, item: PairWatchlistItem) => void;
+  replacePairingItem: (item: PairWatchlistItem) => void;
   completePairingRun: (runId: number, result: PairWatchlistResult) => void;
   reset: () => void;
 }
@@ -55,6 +56,21 @@ const defaultPersisted: PersistedSession = {
   userB: '',
   step: 'landing',
 };
+
+function mergePairingItem(
+  items: PairWatchlistItem[],
+  item: PairWatchlistItem,
+): PairWatchlistItem[] {
+  const next = [...items];
+  const idx = next.findIndex((existing) => existing.slug === item.slug);
+  if (idx === -1) next.push(item);
+  else next[idx] = item;
+  return next;
+}
+
+function countEnriched(items: PairWatchlistItem[]): number {
+  return items.filter((item) => item.enriched).length;
+}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [persisted, setPersisted, clearPersisted] = useLocalStorage<PersistedSession>(
@@ -128,11 +144,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (batch.length === 0) return;
     pendingItemsRef.current = [];
     setStreamingItems((prev) => {
-      const next = [...prev];
+      let next = prev;
       for (const item of batch) {
-        const idx = next.findIndex((s) => s.slug === item.slug);
-        if (idx === -1) next.push(item);
-        else next[idx] = item;
+        next = mergePairingItem(next, item);
       }
       return next;
     });
@@ -151,6 +165,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     [flushPendingItems],
   );
+
+  const replacePairingItem = useCallback((item: PairWatchlistItem) => {
+    setStreamingItems((prev) => mergePairingItem(prev, item));
+    setPairResult((prev) => {
+      if (!prev) return prev;
+      const items = mergePairingItem(prev.items, item);
+      return {
+        ...prev,
+        items,
+        counts: {
+          ...prev.counts,
+          enriched: countEnriched(items),
+        },
+      };
+    });
+  }, []);
 
   const completePairingRun = useCallback(
     (runId: number, result: PairWatchlistResult) => {
@@ -187,6 +217,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       startPairingRun,
       applyPairingStubs,
       applyPairingItem,
+      replacePairingItem,
       completePairingRun,
       reset,
     }),
@@ -201,6 +232,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       startPairingRun,
       applyPairingStubs,
       applyPairingItem,
+      replacePairingItem,
       completePairingRun,
       reset,
     ],

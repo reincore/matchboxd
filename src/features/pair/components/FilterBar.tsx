@@ -5,6 +5,13 @@ import { MOODS, SORT_OPTIONS, SHORT_RUNTIME_CEILING, HIGH_RATING_THRESHOLD } fro
 import { cn } from '../../../utils/cn';
 import type { MoodFilter, SourceFilter, SortOption } from '../filters';
 
+export interface SourceCounts {
+  all: number;
+  both: number;
+  userA: number;
+  userB: number;
+}
+
 export interface FilterBarProps {
   mood: MoodFilter;
   onMoodChange: (m: MoodFilter) => void;
@@ -16,7 +23,9 @@ export interface FilterBarProps {
   onHighRatedOnlyChange: (v: boolean) => void;
   sort: SortOption;
   onSortChange: (s: SortOption) => void;
-  count: number;
+  visibleCount: number;
+  totalCount: number;
+  sourceCounts: SourceCounts;
   userA: string;
   userB: string;
   country: string;
@@ -35,7 +44,9 @@ export function FilterBar({
   onHighRatedOnlyChange,
   sort,
   onSortChange,
-  count,
+  visibleCount,
+  totalCount,
+  sourceCounts,
   userA,
   userB,
   country,
@@ -43,10 +54,10 @@ export function FilterBar({
   onCountryChange,
 }: FilterBarProps) {
   const sourceOptions: SelectOption[] = [
-    { value: 'all', label: 'All films' },
-    { value: 'both', label: 'Both' },
-    { value: 'userA', label: `@${userA} only` },
-    { value: 'userB', label: `@${userB} only` },
+    { value: 'all', label: `All films (${sourceCounts.all})` },
+    { value: 'both', label: `Both (${sourceCounts.both})` },
+    { value: 'userA', label: `@${userA} only (${sourceCounts.userA})` },
+    { value: 'userB', label: `@${userB} only (${sourceCounts.userB})` },
   ];
   const sortOptions: SelectOption[] = SORT_OPTIONS.map((option) => ({
     value: option.id,
@@ -108,7 +119,7 @@ export function FilterBar({
 
         <div className="ml-auto flex flex-wrap items-center gap-2 xl:gap-2.5">
           <Pill tone="muted" className="uppercase tracking-wider text-ink-500">
-            {count} shown
+            {visibleCount} of {totalCount} shown
           </Pill>
           <SelectField
             aria-label="JustWatch country"

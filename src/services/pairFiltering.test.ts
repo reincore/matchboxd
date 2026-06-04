@@ -127,22 +127,24 @@ describe('quick filters', () => {
     const short = makeItem({ slug: 'short', runtime: 90 });
     const long = makeItem({ slug: 'long', runtime: 120 });
     const noRuntime = makeItem({ slug: 'no-runtime' });
+    const stub = makeItem({ slug: 'stub', enriched: false, runtime: undefined });
 
-    const result = filterSlugs([short, long, noRuntime], {
+    const result = filterSlugs([short, long, noRuntime, stub], {
       underOneHundred: true,
     });
-    expect(result).toEqual(['short']);
+    expect(result).toEqual(['short', 'stub']);
   });
 
   it('highRatedOnly excludes films under 4.0', () => {
     const high = makeItem({ slug: 'high', lbRating: 4.2 });
     const low = makeItem({ slug: 'low', lbRating: 3.5 });
     const noRating = makeItem({ slug: 'none' });
+    const stub = makeItem({ slug: 'stub', enriched: false, lbRating: undefined });
 
-    const result = filterSlugs([high, low, noRating], {
+    const result = filterSlugs([high, low, noRating, stub], {
       highRatedOnly: true,
     });
-    expect(result).toEqual(['high']);
+    expect(result).toEqual(['high', 'stub']);
   });
 
   it('combines source, mood, runtime, and rating as an intersection', () => {
@@ -218,6 +220,16 @@ describe('sorting', () => {
     makeItem({ slug: 'a', title: 'Alpha', lbRating: 4.5, year: 2015, runtime: 90 }),
     makeItem({ slug: 'c', title: 'Charlie', lbRating: 4.0, year: 2023, runtime: 150 }),
   ];
+
+  it('uses stable candidate order for recommended sorting', () => {
+    const sorted = sortPairItems([
+      makeItem({ slug: 'third', order: 2, lbRating: 5.0 }),
+      makeItem({ slug: 'first', order: 0, lbRating: 3.0 }),
+      makeItem({ slug: 'second', order: 1, lbRating: 4.0 }),
+    ], 'recommended');
+
+    expect(sorted.map((i) => i.slug)).toEqual(['first', 'second', 'third']);
+  });
 
   it('sorts by rating descending', () => {
     const sorted = sortPairItems(items, 'rating');

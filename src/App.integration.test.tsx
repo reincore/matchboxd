@@ -102,14 +102,20 @@ function makeStub(item: ReturnType<typeof makeItem>) {
 }
 
 function makeResult(userA: string, userB: string, items: ReturnType<typeof makeItem>[]) {
+  const userAOnly = items.filter((item) => item.source === 'userA').length;
+  const userBOnly = items.filter((item) => item.source === 'userB').length;
+  const overlap = items.filter((item) => item.source === 'both').length;
+
   return {
     items,
     counts: {
       watchlistA: 12,
       watchlistB: 14,
-      overlap: items.length,
+      overlap,
+      userAOnly,
+      userBOnly,
       filtered: items.length,
-      enriched: items.length,
+      enriched: items.filter((item) => item.enriched).length,
     },
     userA,
     userB,
@@ -277,6 +283,8 @@ describe('Matchboxd app flow', () => {
         watchlist_a_count: 12,
         watchlist_b_count: 14,
         candidate_count: 1,
+        user_a_only_count: 0,
+        user_b_only_count: 0,
         duration_ms: expect.any(Number),
       }));
     });
@@ -446,6 +454,12 @@ describe('Matchboxd app flow', () => {
       'select[aria-label="Filter by source"]',
     );
     expect(getSourceSelect()).not.toBeNull();
+    expect(Array.from(getSourceSelect()!.options).map((option) => option.text)).toEqual([
+      'All films (3)',
+      'Both (1)',
+      '@alice only (1)',
+      '@bob only (1)',
+    ]);
 
     await act(async () => {
       const sourceSelect = getSourceSelect();
@@ -471,6 +485,41 @@ describe('Matchboxd app flow', () => {
       expect(currentRender?.container.textContent).toContain('Shared Film');
       expect(currentRender?.container.textContent).not.toContain('Alice Film');
       expect(currentRender?.container.textContent).not.toContain('Bob Film');
+    });
+  });
+
+  it('paginates large result sets with stable load-more appends', async () => {
+    const result = makeResult('alice', 'bob', Array.from({ length: 45 }, (_, index) => {
+      const item = makeItem(`alice-film-${index + 1}`, `Alice Film ${index + 1}`, 'userA');
+      return { ...item, order: index, sourceOrder: index };
+    }));
+
+    pairWatchlistsMock.mockImplementation(async (_userA, _userB, options) => {
+      options?.onStubs?.(result.items.map(makeStub), result.counts);
+      return result;
+    });
+
+    seedSession('alice', 'bob');
+    currentRender = await renderApp();
+    await submitPrefilledLanding(currentRender.container);
+
+    await waitFor(() => {
+      expect(currentRender?.container.textContent).toContain('40 of 45 shown');
+      expect(currentRender?.container.textContent).toContain('Alice Film 1');
+      expect(currentRender?.container.textContent).toContain('Alice Film 40');
+      expect(currentRender?.container.textContent).not.toContain('Alice Film 41');
+    });
+
+    const loadMoreButton = Array.from(currentRender.container.querySelectorAll('button'))
+      .find((button) => button.textContent?.includes('Load 5 more'));
+    expect(loadMoreButton).not.toBeUndefined();
+
+    await click(loadMoreButton!);
+
+    await waitFor(() => {
+      expect(currentRender?.container.textContent).toContain('45 of 45 shown');
+      expect(currentRender?.container.textContent).toContain('Alice Film 41');
+      expect(currentRender?.container.textContent).toContain('Alice Film 45');
     });
   });
 });

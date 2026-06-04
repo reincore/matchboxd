@@ -55,7 +55,7 @@ describe('pairWatchlists', () => {
     }));
   });
 
-  it('builds overlap and near-miss results without storing derived JustWatch URLs', async () => {
+  it('builds ranked shared results and full one-sided stubs without storing derived JustWatch URLs', async () => {
     scrapeWatchlistMock
       .mockResolvedValueOnce(['shared-film', 'only-a'])
       .mockResolvedValueOnce(['shared-film', 'only-b']);
@@ -73,12 +73,12 @@ describe('pairWatchlists', () => {
       lbRatingCount: 1200,
     }));
 
-    const stubs: unknown[] = [];
+    const emittedItems: unknown[] = [];
     const streamed: string[] = [];
 
     const result = await pairWatchlists('alice', 'bob', {
       onStubs(items) {
-        stubs.push(...items);
+        emittedItems.push(...items);
       },
       onItem(item) {
         streamed.push(item.slug);
@@ -86,15 +86,20 @@ describe('pairWatchlists', () => {
     });
 
     expect(result.counts.overlap).toBe(1);
+    expect(result.counts.userAOnly).toBe(1);
+    expect(result.counts.userBOnly).toBe(1);
     expect(result.counts.filtered).toBe(3);
-    expect(result.counts.enriched).toBe(3);
+    expect(result.counts.enriched).toBe(1);
     expect(result.items.map((item) => item.slug)).toEqual(['shared-film', 'only-a', 'only-b']);
-    expect(streamed).toEqual(['shared-film', 'only-a', 'only-b']);
-    expect(stubs).toHaveLength(3);
+    expect(result.items.map((item) => item.enriched)).toEqual([true, false, false]);
+    expect(streamed).toEqual([]);
+    expect(emittedItems).toHaveLength(3);
     expect('justwatchUrl' in result.items[0]).toBe(false);
+    expect(scrapeFilmMock).toHaveBeenCalledTimes(1);
+    expect(scrapeFilmMock).toHaveBeenCalledWith('shared-film');
   });
 
-  it('emits empty stubs and returns cleanly when nothing is selected for enrichment', async () => {
+  it('returns full one-sided stubs when there are no shared films', async () => {
     scrapeWatchlistMock
       .mockResolvedValueOnce(['film-a'])
       .mockResolvedValueOnce(['film-b']);
@@ -102,20 +107,24 @@ describe('pairWatchlists', () => {
     const onStubs = vi.fn();
 
     const result = await pairWatchlists('alice', 'bob', {
-      maxOverlap: 0,
-      maxNearMisses: 0,
       onStubs,
     });
 
-    expect(onStubs).toHaveBeenCalledWith([], {
+    expect(onStubs).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ slug: 'film-a', source: 'userA', enriched: false }),
+      expect.objectContaining({ slug: 'film-b', source: 'userB', enriched: false }),
+    ]), {
       watchlistA: 1,
       watchlistB: 1,
       overlap: 0,
-      filtered: 0,
+      userAOnly: 1,
+      userBOnly: 1,
+      filtered: 2,
       enriched: 0,
     });
-    expect(result.items).toEqual([]);
-    expect(result.counts.filtered).toBe(0);
+    expect(result.items.map((item) => item.slug)).toEqual(['film-a', 'film-b']);
+    expect(result.counts.filtered).toBe(2);
+    expect(scrapeFilmMock).not.toHaveBeenCalled();
   });
 
   it('fails fast with a friendly error for unknown usernames', async () => {

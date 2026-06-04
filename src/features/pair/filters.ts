@@ -11,7 +11,7 @@ export type MoodFilter =
   | 'animation'
   | 'recent';
 export type SourceFilter = 'all' | 'both' | 'userA' | 'userB';
-export type SortOption = 'rating' | 'year-desc' | 'runtime-asc' | 'title';
+export type SortOption = 'recommended' | 'rating' | 'year-desc' | 'runtime-asc' | 'title';
 
 export interface PairResultsFilters {
   mood: MoodFilter;
@@ -34,6 +34,7 @@ export const MOODS: { id: MoodFilter; label: string; emoji: string }[] = [
 ];
 
 export const SORT_OPTIONS: { id: SortOption; label: string }[] = [
+  { id: 'recommended', label: 'Recommended' },
   { id: 'rating', label: 'Top rated' },
   { id: 'year-desc', label: 'Newest' },
   { id: 'runtime-asc', label: 'Shortest' },
@@ -56,7 +57,7 @@ export const DEFAULT_PAIR_RESULTS_FILTERS: PairResultsFilters = {
   sourceFilter: 'all',
   underOneHundred: false,
   highRatedOnly: false,
-  sort: 'rating',
+  sort: 'recommended',
 };
 
 export function hasGenre(item: PairWatchlistItem, pattern: RegExp) {
@@ -70,6 +71,7 @@ export function filterPairItems(
   return items.filter((item) => {
     if (
       filters.underOneHundred &&
+      item.enriched &&
       (item.runtime ?? Infinity) > SHORT_RUNTIME_CEILING
     ) {
       return false;
@@ -77,6 +79,7 @@ export function filterPairItems(
 
     if (
       filters.highRatedOnly &&
+      item.enriched &&
       (item.lbRating ?? 0) < HIGH_RATING_THRESHOLD
     ) {
       return false;
@@ -114,7 +117,8 @@ export function filterPairItems(
       case 'animation':
         return hasGenre(item, /animation/i);
       case 'recent':
-        return (item.year ?? 0) >= RECENT_THRESHOLD;
+        if (typeof item.year === 'number') return item.year >= RECENT_THRESHOLD;
+        return !item.enriched;
       default:
         return true;
     }
@@ -127,6 +131,14 @@ export function sortPairItems(
 ): PairWatchlistItem[] {
   const copy = [...items];
   copy.sort((a, b) => {
+    if (sort === 'recommended') {
+      const aOrder = a.order ?? Number.MAX_SAFE_INTEGER;
+      const bOrder = b.order ?? Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder ||
+        SOURCE_PRIORITY[a.source] - SOURCE_PRIORITY[b.source] ||
+        a.slug.localeCompare(b.slug);
+    }
+
     const sourceOrder = SOURCE_PRIORITY[a.source] - SOURCE_PRIORITY[b.source];
     if (sourceOrder !== 0) return sourceOrder;
 

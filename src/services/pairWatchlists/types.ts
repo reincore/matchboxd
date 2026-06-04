@@ -14,12 +14,16 @@ export interface PairWatchlistItem {
   letterboxdUrl: string;
   source: ItemSource;
   enriched: boolean;
+  order?: number;
+  sourceOrder?: number;
 }
 
 export interface PairWatchlistCounts {
   watchlistA: number;
   watchlistB: number;
   overlap: number;
+  userAOnly: number;
+  userBOnly: number;
   filtered: number;
   enriched: number;
 }
@@ -46,13 +50,13 @@ export interface PairWatchlistsOptions {
   onStubs?: (stubs: PairWatchlistItem[], counts: PairWatchlistCounts) => void;
   maxWatchlistPages?: number;
   detailConcurrency?: number;
-  maxOverlap?: number;
-  maxNearMisses?: number;
 }
 
 export interface PairWatchlistCandidate {
   slug: string;
   source: ItemSource;
+  order?: number;
+  sourceOrder?: number;
 }
 
 export class PairWatchlistError extends Error {

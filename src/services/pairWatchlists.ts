@@ -2,9 +2,8 @@
 //
 // Given two Letterboxd usernames, we:
 //   1. Scrape each user's public watchlist (every page).
-//   2. Intersect → build stubs from list-page metadata → emit them immediately.
-//   3. Enrich each film with detail page data (poster, rating, runtime, etc.)
-//      and stream updates to the caller via onItem callback.
+//   2. Intersect → enrich/rank shared matches before first results.
+//   3. Build one-sided stubs from list-page metadata for visible-page enrichment.
 //
 // The whole thing is done client-side via a CORS proxy.
 
@@ -16,18 +15,30 @@ import { validateLetterboxdUsername } from '../utils/slug';
 import { enrichPairCandidates } from './pairWatchlists/enrichment';
 import { buildStubItem } from './pairWatchlists/itemFactory';
 import {
+  markRuntime,
+  measureDuration,
+  nowMs,
+  trackPerformanceMetric,
+} from './performanceMetrics';
+import {
   createWatchlistProgressReporter,
   reportDone,
   reportIntersection,
   reportWatchlistStart,
 } from './pairWatchlists/progress';
-import { selectPairCandidates } from './pairWatchlists/selection';
+import {
+  interleaveCandidatesForDisplay,
+  selectPairCandidates,
+} from './pairWatchlists/selection';
 import {
   PairWatchlistError,
+  type PairWatchlistCandidate,
+  type PairWatchlistItem,
   type PairWatchlistResult,
   type PairWatchlistsOptions,
 } from './pairWatchlists/types';
 export { PairWatchlistError } from './pairWatchlists/types';
+export { enrichPairCandidates } from './pairWatchlists/enrichment';
 export type {
   ItemSource,
   PairWatchlistCandidate,
@@ -51,6 +62,30 @@ function watchlistErrorMessage(username: string, err: unknown): string {
   return `Couldn't read @${username}'s public watchlist. Make sure the profile exists, the watchlist is public, and the proxy isn't being rate-limited.`;
 }
 
+function compareSharedRank(a: PairWatchlistItem, b: PairWatchlistItem): number {
+  return (b.lbRating ?? -1) - (a.lbRating ?? -1) ||
+    (b.lbRatingCount ?? 0) - (a.lbRatingCount ?? 0) ||
+    (a.sourceOrder ?? 0) - (b.sourceOrder ?? 0) ||
+    a.slug.localeCompare(b.slug);
+}
+
+function rankSharedItems(items: PairWatchlistItem[]): PairWatchlistItem[] {
+  return [...items]
+    .sort(compareSharedRank)
+    .map((item, index) => ({ ...item, order: index }));
+}
+
+function buildOneSidedStubs(
+  userACandidates: PairWatchlistCandidate[],
+  userBCandidates: PairWatchlistCandidate[],
+  startOrder: number,
+): PairWatchlistItem[] {
+  return interleaveCandidatesForDisplay(userACandidates, userBCandidates, startOrder)
+    .map(({ slug, source, order, sourceOrder }) => (
+      buildStubItem(slug, source, { order, sourceOrder })
+    ));
+}
+
 /** Build the list of films both users want to see. */
 export async function pairWatchlists(
   userA: string,
@@ -59,13 +94,14 @@ export async function pairWatchlists(
 ): Promise<PairWatchlistResult> {
   const {
     onProgress,
-    onItem,
     onStubs,
     maxWatchlistPages = 25,
-    detailConcurrency = 5,
-    maxOverlap = 60,
-    maxNearMisses = 40,
+    detailConcurrency = 3,
   } = opts;
+
+  const runStartedAt = nowMs();
+  const scrapeStartedAt = nowMs();
+  markRuntime('scraping_started');
 
   const cleanA = userA.trim().replace(/^@/, '').toLowerCase();
   const cleanB = userB.trim().replace(/^@/, '').toLowerCase();
@@ -103,6 +139,9 @@ export async function pairWatchlists(
       err,
     );
   }
+  const scrapeDurationMs = measureDuration(scrapeStartedAt);
+  const selectionStartedAt = nowMs();
+  markRuntime('candidate_selection_started');
   if (listA.length === 0) {
     throw new PairWatchlistError(
       `Couldn't read @${cleanA}'s watchlist. Make sure the profile exists and the watchlist is set to public in their Letterboxd privacy settings.`,
@@ -114,14 +153,14 @@ export async function pairWatchlists(
     );
   }
 
-  const { candidates, counts } = selectPairCandidates(
-    listA,
-    listB,
-    maxOverlap,
-    maxNearMisses,
-  );
-  const stubs = candidates.map(({ slug, source }) => buildStubItem(slug, source));
-  onStubs?.(stubs, counts);
+  const {
+    candidates,
+    overlapCandidates,
+    userACandidates,
+    userBCandidates,
+    counts,
+  } = selectPairCandidates(listA, listB);
+  const selectionDurationMs = measureDuration(selectionStartedAt);
   reportIntersection(onProgress, counts.overlap);
 
   if (candidates.length === 0) {
@@ -129,13 +168,49 @@ export async function pairWatchlists(
     return { items: [], userA: cleanA, userB: cleanB, counts };
   }
 
-  const items = await enrichPairCandidates(
-    candidates,
-    detailConcurrency,
-    onItem,
-    onProgress,
+  const sharedRankingStartedAt = nowMs();
+  markRuntime('shared_ranking_started');
+  const sharedItems = overlapCandidates.length > 0
+    ? await enrichPairCandidates(
+      overlapCandidates,
+      detailConcurrency,
+      undefined,
+      onProgress,
+    )
+    : [];
+  const enrichedSharedBySlug = new Map(sharedItems.map((item) => [item.slug, item]));
+  const sharedItemsWithFallbacks = overlapCandidates.map((candidate) => (
+    enrichedSharedBySlug.get(candidate.slug) ??
+    buildStubItem(candidate.slug, 'both', {
+      order: candidate.order,
+      sourceOrder: candidate.sourceOrder,
+    })
+  ));
+  const rankedSharedItems = rankSharedItems(sharedItemsWithFallbacks);
+  const oneSidedStubs = buildOneSidedStubs(
+    userACandidates,
+    userBCandidates,
+    rankedSharedItems.length,
   );
-  counts.enriched = items.length;
+  const items = [...rankedSharedItems, ...oneSidedStubs];
+  counts.enriched = rankedSharedItems.filter((item) => item.enriched).length;
+  const sharedRankingDurationMs = measureDuration(sharedRankingStartedAt);
+
+  markRuntime('shared_ranking_completed');
+  markRuntime('first_stubs_ready');
+  onStubs?.(items, counts);
+  trackPerformanceMetric('pairing_pipeline', {
+    route: 'pair-loading',
+    scrape_duration_ms: scrapeDurationMs,
+    candidate_selection_duration_ms: selectionDurationMs,
+    shared_ranking_duration_ms: sharedRankingDurationMs,
+    total_duration_to_first_results_ms: measureDuration(runStartedAt),
+    candidate_count: items.length,
+    overlap_count: counts.overlap,
+    user_a_only_count: counts.userAOnly,
+    user_b_only_count: counts.userBOnly,
+    detail_fetches_before_first_render: overlapCandidates.length,
+  });
 
   reportDone(onProgress);
 

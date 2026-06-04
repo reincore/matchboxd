@@ -56,7 +56,7 @@ export function reportIntersection(
 ): void {
   onProgress?.({
     stage: 'intersection',
-    message: `Found ${overlapCount} shared film${overlapCount === 1 ? '' : 's'} — loading details…`,
+    message: `Found ${overlapCount} shared film${overlapCount === 1 ? '' : 's'} — ranking matches…`,
   });
 }
 

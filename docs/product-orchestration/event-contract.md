@@ -33,6 +33,7 @@ Attach these when available:
 | `results_filter_changed` | Any result filter, sort, or country value changes. | `filter_name`, `filter_value` |
 | `justwatch_click` | User clicks a JustWatch search link. | `country`, `item_source`, `has_year`, `position` |
 | `restart_clicked` | User restarts from header/results flow. | `route` |
+| `performance_metric` | App records aggregate timing or count metrics. | `metric_name`, aggregate counts or durations only |
 
 ## Future Events
 
