@@ -31,6 +31,17 @@
   select {
     font-family: inherit;
   }
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  textarea:-webkit-autofill:hover,
+  textarea:-webkit-autofill:focus {
+    -webkit-text-fill-color: #e5e8f2;
+    caret-color: #e5e8f2;
+    -webkit-box-shadow: 0 0 0 1000px rgba(12, 14, 19, 0.7) inset;
+    transition: background-color 9999s ease-out;
+  }
 }
 
 @layer components {
