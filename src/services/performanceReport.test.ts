@@ -11,6 +11,7 @@ interface BenchmarkScenario {
     userB: number;
   };
   detailFetchesBeforeFirstRender: number;
+  backgroundSharedFetches: number;
   totalDetailFetchesTriggeredByPairing: number;
 }
 
@@ -32,12 +33,14 @@ describe('selection performance report', () => {
       candidateCount: 97,
       sourceCounts: { both: 57, userA: 20, userB: 20 },
       detailFetchesBeforeFirstRender: 0,
+      backgroundSharedFetches: 0,
       totalDetailFetchesTriggeredByPairing: 97,
     });
     expect(after).toMatchObject({
       candidateCount: 1295,
       sourceCounts: { both: 57, userA: 595, userB: 643 },
-      detailFetchesBeforeFirstRender: 57,
+      detailFetchesBeforeFirstRender: 40,
+      backgroundSharedFetches: 17,
       totalDetailFetchesTriggeredByPairing: 57,
     });
   });

@@ -60,14 +60,17 @@ export function PairResultsPage() {
     }
     return next;
   }, [items]);
-  const enrichedCount = items.filter((item) => item.enriched).length;
+  const enrichedSharedCount = items.filter((item) => (
+    item.source === 'both' && item.enriched
+  )).length;
+  const remainingSharedCount = Math.max((counts?.overlap ?? 0) - enrichedSharedCount, 0);
   const hasMoreResults = visibleItems.length < filteredItems.length;
   const detailDependentFilterActive =
     filters.underOneHundred ||
     filters.highRatedOnly ||
     filters.mood !== 'all';
 
-  useVisibleItemEnrichment(visibleItems, replacePairingItem, !isEnriching);
+  useVisibleItemEnrichment(visibleItems, replacePairingItem, items.length > 0);
 
   useEffect(() => {
     if (items.length === 0 || firstStubsTrackedRef.current) return;
@@ -177,9 +180,14 @@ export function PairResultsPage() {
                     {counts.watchlistB}
                   </span>{' '}
                   watchlist entries.
-                  {isEnriching && (
+                  {isEnriching && remainingSharedCount > 0 && (
                     <span className="text-accent-soft ml-1">
-                      Ranking shared matches ({enrichedCount}/{items.length})…
+                      Polishing the rest of the mutual list ({enrichedSharedCount}/{counts.overlap})…
+                    </span>
+                  )}
+                  {counts.overlap === 0 && (
+                    <span className="text-ink-400 ml-1">
+                      Showing films from either watchlist instead.
                     </span>
                   )}
                 </>
@@ -247,10 +255,10 @@ export function PairResultsPage() {
                   ))}
                 </ul>
               </LayoutGroup>
-              {isEnriching && (
+              {isEnriching && remainingSharedCount > 0 && (
                 <div className="flex items-center justify-center gap-2 py-6 text-ink-400 text-sm">
                   <MiniSpinner />
-                  Loading details… {enrichedCount} of {items.length}
+                  Polishing the rest of the mutual list… {enrichedSharedCount} of {counts?.overlap ?? 0}
                 </div>
               )}
               {hasMoreResults && (

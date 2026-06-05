@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   getCountryOverride,
   getDetectedCountry,
@@ -30,6 +30,20 @@ export function usePairResultsState(items: PairWatchlistItem[]) {
   const [hasCountryOverride, setHasCountryOverride] = useState(
     () => getCountryOverride() !== null,
   );
+  const hasAnyItems = items.length > 0;
+  const hasSharedItems = items.some((item) => item.source === 'both');
+  const defaultFilters = useMemo<PairResultsFilters>(() => ({
+    ...DEFAULT_PAIR_RESULTS_FILTERS,
+    sourceFilter: hasAnyItems && !hasSharedItems ? 'all' : 'both',
+  }), [hasAnyItems, hasSharedItems]);
+
+  useEffect(() => {
+    setFilters((current) => {
+      if (current.sourceFilter !== 'both') return current;
+      if (defaultFilters.sourceFilter === 'both') return current;
+      return { ...current, sourceFilter: defaultFilters.sourceFilter };
+    });
+  }, [defaultFilters.sourceFilter]);
 
   const setMood = useCallback((mood: MoodFilter) => {
     trackFilterChange('mood', mood);
@@ -58,8 +72,8 @@ export function usePairResultsState(items: PairWatchlistItem[]) {
 
   const clearFilters = useCallback(() => {
     trackFilterChange('all_filters', 'reset');
-    setFilters(DEFAULT_PAIR_RESULTS_FILTERS);
-  }, []);
+    setFilters(defaultFilters);
+  }, [defaultFilters]);
 
   const updateCountry = useCallback((code: string | null) => {
     trackFilterChange('country', code ?? 'auto');

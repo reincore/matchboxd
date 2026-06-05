@@ -35,11 +35,54 @@ vi.mock('./letterboxdScrape', () => {
 });
 
 import * as scrape from './letterboxdScrape';
-import { pairWatchlists } from './pairWatchlists';
+import { enrichPairCandidates, pairWatchlists } from './pairWatchlists';
 
 const scrapeWatchlistMock = vi.mocked(scrape.scrapeWatchlist);
 const scrapeFilmMock = vi.mocked(scrape.scrapeFilm);
 const getListPageMetaMock = vi.mocked(scrape.getListPageMeta);
+
+function filmDetails(slug: string, rating = 4.2) {
+  return {
+    slug,
+    title: slug
+      .split('-')
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(' '),
+    year: 2021,
+    posterUrl: `https://images.test/${slug}.jpg`,
+    synopsis: `${slug} synopsis`,
+    runtime: 100,
+    genres: ['Drama'],
+    directors: ['Director'],
+    lbRating: rating,
+    lbRatingCount: Math.round(rating * 1000),
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+  return { promise, resolve };
+}
+
+async function waitForExpectation(assertion: () => void, timeoutMs = 1000): Promise<void> {
+  const startedAt = Date.now();
+  let lastError: unknown;
+
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      assertion();
+      return;
+    } catch (error) {
+      lastError = error;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  throw lastError;
+}
 
 describe('pairWatchlists', () => {
   beforeEach(() => {
@@ -60,18 +103,9 @@ describe('pairWatchlists', () => {
       .mockResolvedValueOnce(['shared-film', 'only-a'])
       .mockResolvedValueOnce(['shared-film', 'only-b']);
 
-    scrapeFilmMock.mockImplementation(async (slug: string) => ({
-      slug,
-      title: slug === 'shared-film' ? 'Shared Film' : slug === 'only-a' ? 'Only A' : 'Only B',
-      year: slug === 'shared-film' ? 2018 : 2021,
-      posterUrl: `https://images.test/${slug}.jpg`,
-      synopsis: `${slug} synopsis`,
-      runtime: 100,
-      genres: ['Drama'],
-      directors: ['Director'],
-      lbRating: 4.2,
-      lbRatingCount: 1200,
-    }));
+    scrapeFilmMock.mockImplementation(async (slug: string) => (
+      filmDetails(slug, 4.2)
+    ));
 
     const emittedItems: unknown[] = [];
     const streamed: string[] = [];
@@ -97,6 +131,94 @@ describe('pairWatchlists', () => {
     expect('justwatchUrl' in result.items[0]).toBe(false);
     expect(scrapeFilmMock).toHaveBeenCalledTimes(1);
     expect(scrapeFilmMock).toHaveBeenCalledWith('shared-film');
+  });
+
+  it('emits first results after the first shared batch and streams remaining shared matches', async () => {
+    const shared = Array.from({ length: 41 }, (_, index) => `shared-${index + 1}`);
+    const finalShared = deferred<ReturnType<typeof filmDetails>>();
+    scrapeWatchlistMock
+      .mockResolvedValueOnce(shared)
+      .mockResolvedValueOnce(shared);
+    scrapeFilmMock.mockImplementation((slug: string) => {
+      if (slug === 'shared-41') return finalShared.promise;
+      const index = Number(slug.split('-')[1]);
+      return Promise.resolve(filmDetails(slug, 5 - index / 100));
+    });
+
+    const onStubs = vi.fn();
+    const streamed: string[] = [];
+    let resolved = false;
+
+    const resultPromise = pairWatchlists('alice', 'bob', {
+      onStubs,
+      onItem(item) {
+        streamed.push(item.slug);
+      },
+    }).then((result) => {
+      resolved = true;
+      return result;
+    });
+
+    await waitForExpectation(() => {
+      expect(onStubs).toHaveBeenCalledTimes(1);
+    });
+
+    const [initialItems, counts] = onStubs.mock.calls[0] as [
+      Awaited<ReturnType<typeof pairWatchlists>>['items'],
+      Awaited<ReturnType<typeof pairWatchlists>>['counts'],
+    ];
+    expect(counts.enriched).toBe(40);
+    expect(initialItems).toHaveLength(41);
+    expect(initialItems.slice(0, 40).every((item) => item.enriched)).toBe(true);
+    expect(initialItems[40]).toMatchObject({
+      slug: 'shared-41',
+      source: 'both',
+      enriched: false,
+      order: 40,
+      sourceOrder: 40,
+    });
+    expect(streamed).toEqual([]);
+    expect(resolved).toBe(false);
+
+    finalShared.resolve(filmDetails('shared-41', 4.9));
+    const result = await resultPromise;
+
+    expect(streamed).toEqual(['shared-41']);
+    expect(result.items[40]).toMatchObject({
+      slug: 'shared-41',
+      source: 'both',
+      enriched: true,
+      order: 40,
+      sourceOrder: 40,
+    });
+    expect(result.performance).toMatchObject({
+      detailFetchesBeforeFirstRender: 40,
+      backgroundSharedFetches: 1,
+    });
+    expect(resolved).toBe(true);
+  });
+
+  it('dedupes concurrent detail requests by slug', async () => {
+    scrapeFilmMock.mockResolvedValue(filmDetails('dedupe-film', 4.5));
+
+    const [bothItems, oneSidedItems] = await Promise.all([
+      enrichPairCandidates(
+        [{ slug: 'dedupe-film', source: 'both', order: 0 }],
+        3,
+        undefined,
+        undefined,
+      ),
+      enrichPairCandidates(
+        [{ slug: 'dedupe-film', source: 'userA', order: 1 }],
+        3,
+        undefined,
+        undefined,
+      ),
+    ]);
+
+    expect(scrapeFilmMock).toHaveBeenCalledTimes(1);
+    expect(bothItems[0]).toMatchObject({ slug: 'dedupe-film', source: 'both', order: 0 });
+    expect(oneSidedItems[0]).toMatchObject({ slug: 'dedupe-film', source: 'userA', order: 1 });
   });
 
   it('returns full one-sided stubs when there are no shared films', async () => {

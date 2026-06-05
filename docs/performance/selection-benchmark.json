@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-06-04T00:31:11.218Z",
+  "generatedAt": "2026-06-05T13:31:39.930Z",
   "pageSize": 40,
   "fixture": {
     "name": "denizsaglam-perzona-sized-fixture",
@@ -18,17 +18,18 @@
         "userA": 20,
         "userB": 20
       },
-      "selectionMs": 0.323,
-      "firstVisibleResultMs": 0.324,
+      "selectionMs": 0.332,
+      "firstVisibleResultMs": 0.333,
       "detailFetchesBeforeFirstRender": 0,
+      "backgroundSharedFetches": 0,
       "totalDetailFetchesTriggeredByPairing": 97,
       "loadMoreAppendMs": 0.001,
       "detailFetchesTriggeredByFirstLoadMore": 0,
       "initialDomItemCount": 40,
       "afterOneLoadMoreDomItemCount": 80,
       "storedItemCount": 97,
-      "heapUsedBytes": 4184304,
-      "heapDeltaBytes": 145800
+      "heapUsedBytes": 4186936,
+      "heapDeltaBytes": 147432
     },
     {
       "name": "after_full_paged",
@@ -38,17 +39,18 @@
         "userA": 595,
         "userB": 643
       },
-      "selectionMs": 1.293,
-      "firstVisibleResultMs": 1.296,
-      "detailFetchesBeforeFirstRender": 57,
+      "selectionMs": 1.123,
+      "firstVisibleResultMs": 1.126,
+      "detailFetchesBeforeFirstRender": 40,
+      "backgroundSharedFetches": 17,
       "totalDetailFetchesTriggeredByPairing": 57,
-      "loadMoreAppendMs": 0.002,
+      "loadMoreAppendMs": 0.003,
       "detailFetchesTriggeredByFirstLoadMore": 23,
       "initialDomItemCount": 40,
       "afterOneLoadMoreDomItemCount": 80,
       "storedItemCount": 1295,
-      "heapUsedBytes": 4409840,
-      "heapDeltaBytes": 220472
+      "heapUsedBytes": 4552080,
+      "heapDeltaBytes": 359912
     }
   ]
 }

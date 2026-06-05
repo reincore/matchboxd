@@ -6,6 +6,7 @@ const ROOT = resolve(new URL('../..', import.meta.url).pathname);
 const JSON_PATH = resolve(ROOT, 'docs/performance/selection-benchmark.json');
 const MD_PATH = resolve(ROOT, 'docs/performance/selection-benchmark.md');
 const PAGE_SIZE = 40;
+const FIRST_RESULTS_SHARED_LIMIT = 40;
 
 function buildFixture() {
   const shared = Array.from({ length: 57 }, (_, index) => `shared-${index + 1}`);
@@ -86,13 +87,21 @@ function fullPoolSelection(fixture) {
   const shared = overlap.map((slug, index) => ({
     slug,
     source: 'both',
-    order: index,
+    sourceOrder: index,
     rating: 5 - ((index % 40) / 10),
     ratingCount: 10_000 - index,
   }));
-  const rankedShared = [...shared]
-    .sort((a, b) => b.rating - a.rating || b.ratingCount - a.ratingCount || a.order - b.order)
+  const firstShared = shared.slice(0, FIRST_RESULTS_SHARED_LIMIT);
+  const remainingShared = shared.slice(FIRST_RESULTS_SHARED_LIMIT);
+  const rankedFirstShared = [...firstShared]
+    .sort((a, b) => b.rating - a.rating || b.ratingCount - a.ratingCount || a.sourceOrder - b.sourceOrder)
     .map((item, index) => ({ ...item, order: index }));
+  const remainingSharedStubs = remainingShared.map((item, index) => ({
+    slug: item.slug,
+    source: item.source,
+    sourceOrder: item.sourceOrder,
+    order: rankedFirstShared.length + index,
+  }));
   const userA = onlyA.map((slug, index) => ({
     slug,
     source: 'userA',
@@ -104,7 +113,11 @@ function fullPoolSelection(fixture) {
     sourceOrder: index,
   }));
 
-  return [...rankedShared, ...interleave(userA, userB, rankedShared.length)];
+  return [
+    ...rankedFirstShared,
+    ...remainingSharedStubs,
+    ...interleave(userA, userB, rankedFirstShared.length + remainingSharedStubs.length),
+  ];
 }
 
 function measureScenario(name, fixture, selectCandidates) {
@@ -124,6 +137,12 @@ function measureScenario(name, fixture, selectCandidates) {
     .filter((item) => item.source !== 'both')
     .length;
   const heapAfterBytes = process.memoryUsage().heapUsed;
+  const firstRenderDetailFetches = name === 'after_full_paged'
+    ? Math.min(fixture.shared.length, FIRST_RESULTS_SHARED_LIMIT)
+    : 0;
+  const backgroundSharedFetches = name === 'after_full_paged'
+    ? Math.max(fixture.shared.length - FIRST_RESULTS_SHARED_LIMIT, 0)
+    : 0;
 
   return {
     name,
@@ -131,7 +150,8 @@ function measureScenario(name, fixture, selectCandidates) {
     sourceCounts,
     selectionMs: Number(selectionMs.toFixed(3)),
     firstVisibleResultMs: Number((selectionMs + firstVisibleMs).toFixed(3)),
-    detailFetchesBeforeFirstRender: name === 'after_full_paged' ? fixture.shared.length : 0,
+    detailFetchesBeforeFirstRender: firstRenderDetailFetches,
+    backgroundSharedFetches,
     totalDetailFetchesTriggeredByPairing: name === 'after_full_paged'
       ? fixture.shared.length
       : candidates.length,
@@ -149,7 +169,7 @@ function measureScenario(name, fixture, selectCandidates) {
 
 function renderMarkdown(report) {
   const rows = report.scenarios.map((scenario) => (
-    `| ${scenario.name} | ${scenario.candidateCount} | ${scenario.sourceCounts.both} | ${scenario.sourceCounts.userA} | ${scenario.sourceCounts.userB} | ${scenario.detailFetchesBeforeFirstRender} | ${scenario.totalDetailFetchesTriggeredByPairing} | ${scenario.initialDomItemCount} | ${scenario.afterOneLoadMoreDomItemCount} | ${scenario.heapDeltaBytes} | ${scenario.selectionMs} | ${scenario.firstVisibleResultMs} | ${scenario.loadMoreAppendMs} |`
+    `| ${scenario.name} | ${scenario.candidateCount} | ${scenario.sourceCounts.both} | ${scenario.sourceCounts.userA} | ${scenario.sourceCounts.userB} | ${scenario.detailFetchesBeforeFirstRender} | ${scenario.backgroundSharedFetches} | ${scenario.totalDetailFetchesTriggeredByPairing} | ${scenario.initialDomItemCount} | ${scenario.afterOneLoadMoreDomItemCount} | ${scenario.heapDeltaBytes} | ${scenario.selectionMs} | ${scenario.firstVisibleResultMs} | ${scenario.loadMoreAppendMs} |`
   )).join('\n');
 
   return `# Matchboxd Selection Performance Benchmark
@@ -163,14 +183,15 @@ Fixture:
 - User A only: ${report.fixture.userAOnlyCount}
 - User B only: ${report.fixture.userBOnlyCount}
 - Page size: ${PAGE_SIZE}
+- First shared batch before render: ${FIRST_RESULTS_SHARED_LIMIT}
 
-| Scenario | Candidates | Both | User A only | User B only | Detail fetches before first render | Total detail fetches triggered by pairing | Initial DOM items | DOM items after one load more | Heap delta bytes | Selection ms | First visible result ms | Load-more append ms |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Scenario | Candidates | Both | User A only | User B only | Detail fetches before first render | Background shared fetches | Total detail fetches triggered by pairing | Initial DOM items | DOM items after one load more | Heap delta bytes | Selection ms | First visible result ms | Load-more append ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 ${rows}
 
 Notes:
 - \`before_capped_near_misses\` models the committed capped behavior: max 60 shared and 40 near-misses split 20/20.
-- \`after_full_paged\` models full result pools with shared ranking and stable 40-item pagination.
+- \`after_full_paged\` models full result pools with a fast ranked first shared batch, background shared enrichment, and stable 40-item pagination.
 - Local timings are deterministic harness timings, not live Letterboxd network timings.
 - The important product comparison is candidate coverage and detail-fetch pressure before first render.
 `;

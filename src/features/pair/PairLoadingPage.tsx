@@ -64,8 +64,8 @@ export function PairLoadingPage() {
                 </div>
 
                 <div className="mt-3 text-[11px] leading-relaxed text-ink-500 xl:text-[12px]">
-                  Scraping Letterboxd through a controlled proxy path. Large public
-                  watchlists can still take a minute on the first run.
+                  Reading public Letterboxd watchlists, then preparing the first
+                  mutual matches so results can appear sooner.
                 </div>
               </SurfaceCard>
             </>
@@ -80,28 +80,33 @@ export function PairLoadingPage() {
 function stageLabel(stage: PairWatchlistProgress['stage']): string {
   switch (stage) {
     case 'watchlists':
-      return 'reading watchlists';
+      return 'reading public watchlists';
     case 'intersection':
-      return 'finding overlap';
+      return 'preparing matches';
+    case 'first-results':
+      return 'ranking mutual matches';
     case 'details':
-      return 'loading posters';
+      return 'preparing matches';
     case 'done':
       return 'done';
   }
 }
 
 function computeProgress(p: PairWatchlistProgress): number {
-  // The loading page unmounts as soon as stubs are ready (before the
-  // "details" enrichment phase), so the watchlist stage is the only
-  // network-bound phase the user actually sees here.
   switch (p.stage) {
     case 'watchlists': {
       if (!p.pageTotal || !p.pageLoaded) return 0;
-      return Math.round(95 * (p.pageLoaded / p.pageTotal));
+      return Math.round(70 * (p.pageLoaded / p.pageTotal));
     }
     case 'intersection':
-      return 97;
+      return 72;
+    case 'first-results': {
+      if (!p.detailsTotal) return 75;
+      const prepared = p.detailsLoaded ?? 0;
+      return Math.round(70 + 25 * (prepared / p.detailsTotal));
+    }
     case 'details':
+      return 95;
     case 'done':
       return 100;
   }

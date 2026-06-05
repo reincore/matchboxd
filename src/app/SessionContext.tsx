@@ -68,6 +68,27 @@ function mergePairingItem(
   return next;
 }
 
+function preferEnrichedItem(
+  current: PairWatchlistItem,
+  incoming: PairWatchlistItem,
+): PairWatchlistItem {
+  if (current.enriched && !incoming.enriched) return current;
+  return incoming;
+}
+
+function mergePairingListsPreferEnriched(
+  baseItems: PairWatchlistItem[],
+  updates: PairWatchlistItem[],
+): PairWatchlistItem[] {
+  let next = [...baseItems];
+  for (const item of updates) {
+    const idx = next.findIndex((existing) => existing.slug === item.slug);
+    if (idx === -1) next.push(item);
+    else next[idx] = preferEnrichedItem(next[idx], item);
+  }
+  return next;
+}
+
 function countEnriched(items: PairWatchlistItem[]): number {
   return items.filter((item) => item.enriched).length;
 }
@@ -190,10 +211,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         flushTimerRef.current = undefined;
       }
       pendingItemsRef.current = [];
-      setPairResult(result);
       setIsEnriching(false);
-      setStreamingItems(result.items);
-      setPairCounts(result.counts);
+      setStreamingItems((currentItems) => {
+        const items = mergePairingListsPreferEnriched(result.items, currentItems);
+        const counts = {
+          ...result.counts,
+          enriched: countEnriched(items),
+        };
+        setPairResult({ ...result, items, counts });
+        setPairCounts(counts);
+        return items;
+      });
     },
     [],
   );

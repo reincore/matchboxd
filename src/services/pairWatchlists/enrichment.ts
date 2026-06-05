@@ -1,4 +1,4 @@
-import { scrapeFilm } from '../letterboxdScrape';
+import { scrapeFilm, type LetterboxdFilmDetails } from '../letterboxdScrape';
 import { buildEnrichedItem } from './itemFactory';
 import { createDetailProgressReporter } from './progress';
 import type {
@@ -6,6 +6,20 @@ import type {
   PairWatchlistItem,
   PairWatchlistProgress,
 } from './types';
+
+const detailRequestsBySlug = new Map<string, Promise<LetterboxdFilmDetails>>();
+
+function fetchFilmDetailsOnce(slug: string): Promise<LetterboxdFilmDetails> {
+  const existing = detailRequestsBySlug.get(slug);
+  if (existing) return existing;
+
+  const request = scrapeFilm(slug).catch((error) => {
+    detailRequestsBySlug.delete(slug);
+    throw error;
+  });
+  detailRequestsBySlug.set(slug, request);
+  return request;
+}
 
 async function runWithConcurrency<T, R>(
   items: T[],
@@ -31,6 +45,7 @@ export async function enrichPairCandidates(
   detailConcurrency: number,
   onItem: ((item: PairWatchlistItem) => void) | undefined,
   onProgress: ((progress: PairWatchlistProgress) => void) | undefined,
+  onCandidateSettled?: () => void,
 ): Promise<PairWatchlistItem[]> {
   if (candidates.length === 0) return [];
 
@@ -40,7 +55,7 @@ export async function enrichPairCandidates(
     detailConcurrency,
     async ({ slug, source, order, sourceOrder }) => {
       try {
-        const details = await scrapeFilm(slug);
+        const details = await fetchFilmDetailsOnce(slug);
         const item = buildEnrichedItem(details, source, { order, sourceOrder });
         onItem?.(item);
         return item;
@@ -48,6 +63,7 @@ export async function enrichPairCandidates(
         return null;
       } finally {
         markProgress();
+        onCandidateSettled?.();
       }
     },
   );

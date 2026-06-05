@@ -54,11 +54,22 @@ const SOURCE_PRIORITY: Record<ItemSource, number> = {
 
 export const DEFAULT_PAIR_RESULTS_FILTERS: PairResultsFilters = {
   mood: 'all',
-  sourceFilter: 'all',
+  sourceFilter: 'both',
   underOneHundred: false,
   highRatedOnly: false,
   sort: 'recommended',
 };
+
+export function defaultPairResultsFiltersForItems(
+  items: PairWatchlistItem[],
+): PairResultsFilters {
+  return {
+    ...DEFAULT_PAIR_RESULTS_FILTERS,
+    sourceFilter: items.length > 0 && !items.some((item) => item.source === 'both')
+      ? 'all'
+      : 'both',
+  };
+}
 
 export function hasGenre(item: PairWatchlistItem, pattern: RegExp) {
   return item.genres.some((g) => pattern.test(g));

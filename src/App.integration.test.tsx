@@ -14,6 +14,7 @@ import { PairResultsPage } from './features/pair/PairResultsPage';
 import { PairWatchlistError } from './services/pairWatchlists';
 
 const pairWatchlistsMock = vi.hoisted(() => vi.fn());
+const enrichPairCandidatesMock = vi.hoisted(() => vi.fn(async () => []));
 const trackEventMock = vi.hoisted(() => vi.fn());
 
 vi.mock('framer-motion', async () => {
@@ -53,6 +54,7 @@ vi.mock('./services/pairWatchlists', async () => {
   );
   return {
     ...actual,
+    enrichPairCandidates: enrichPairCandidatesMock,
     pairWatchlists: pairWatchlistsMock,
   };
 });
@@ -172,6 +174,14 @@ async function click(element: Element): Promise<void> {
   });
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((nextResolve) => {
+    resolve = nextResolve;
+  });
+  return { promise, resolve };
+}
+
 function seedSession(userA: string, userB: string) {
   localStorage.setItem(
     'matchboxd:session:v2',
@@ -236,6 +246,7 @@ describe('Matchboxd app flow', () => {
 
   beforeEach(() => {
     pairWatchlistsMock.mockReset();
+    enrichPairCandidatesMock.mockClear();
     trackEventMock.mockReset();
     localStorage.clear();
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean })
@@ -291,6 +302,62 @@ describe('Matchboxd app flow', () => {
 
     expect(JSON.stringify(trackEventMock.mock.calls)).not.toContain('alice');
     expect(JSON.stringify(trackEventMock.mock.calls)).not.toContain('bob');
+  });
+
+  it('uses clear first-match preparation copy while loading', async () => {
+    pairWatchlistsMock.mockImplementation((_userA, _userB, options) => {
+      options?.onProgress?.({
+        stage: 'first-results',
+        message: 'Preparing your first mutual matches… 12/40',
+        detailsLoaded: 12,
+        detailsTotal: 40,
+      });
+      return new Promise(() => undefined);
+    });
+
+    seedSession('alice', 'bob');
+    currentRender = await renderApp();
+    await submitPrefilledLanding(currentRender.container);
+
+    await waitFor(() => {
+      expect(currentRender?.container.textContent).toContain('Preparing your first mutual matches… 12/40');
+      expect(currentRender?.container.textContent).toContain('ranking mutual matches');
+      expect(currentRender?.container.textContent).not.toContain('loading posters');
+    });
+  });
+
+  it('shows first results before background shared enrichment finishes', async () => {
+    const result = makeResult('alice', 'bob', [makeItem('shared-film', 'Shared Film')]);
+    const backgroundCompletion = deferred<typeof result>();
+
+    pairWatchlistsMock.mockImplementation(async (_userA, _userB, options) => {
+      options?.onStubs?.(result.items.map(makeStub), result.counts);
+      return backgroundCompletion.promise;
+    });
+
+    seedSession('alice', 'bob');
+    currentRender = await renderApp();
+    await submitPrefilledLanding(currentRender.container);
+
+    await waitFor(() => {
+      expect(currentRender?.container.textContent).toContain('Shared Film');
+    });
+    expect(trackEventMock).not.toHaveBeenCalledWith(
+      'pair_success',
+      expect.anything(),
+    );
+
+    await act(async () => {
+      backgroundCompletion.resolve(result);
+      await backgroundCompletion.promise;
+    });
+
+    await waitFor(() => {
+      expect(trackEventMock).toHaveBeenCalledWith('pair_success', expect.objectContaining({
+        route: 'pair-loading',
+        overlap_count: 1,
+      }));
+    });
   });
 
   it('retries after a pairing failure and recovers', async () => {
@@ -446,8 +513,8 @@ describe('Matchboxd app flow', () => {
 
     await waitFor(() => {
       expect(currentRender?.container.textContent).toContain('Shared Film');
-      expect(currentRender?.container.textContent).toContain('Alice Film');
-      expect(currentRender?.container.textContent).toContain('Bob Film');
+      expect(currentRender?.container.textContent).not.toContain('Alice Film');
+      expect(currentRender?.container.textContent).not.toContain('Bob Film');
     });
 
     const getSourceSelect = () => sourceRender.container.querySelector<HTMLSelectElement>(
@@ -460,6 +527,7 @@ describe('Matchboxd app flow', () => {
       '@alice only (1)',
       '@bob only (1)',
     ]);
+    expect(getSourceSelect()!.value).toBe('both');
 
     await act(async () => {
       const sourceSelect = getSourceSelect();

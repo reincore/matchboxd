@@ -29,7 +29,7 @@ export interface PairWatchlistCounts {
 }
 
 export interface PairWatchlistProgress {
-  stage: 'watchlists' | 'intersection' | 'details' | 'done';
+  stage: 'watchlists' | 'intersection' | 'first-results' | 'details' | 'done';
   message: string;
   detailsLoaded?: number;
   detailsTotal?: number;
@@ -42,6 +42,7 @@ export interface PairWatchlistResult {
   counts: PairWatchlistCounts;
   userA: string;
   userB: string;
+  performance?: PairWatchlistPerformanceSummary;
 }
 
 export interface PairWatchlistsOptions {
@@ -57,6 +58,12 @@ export interface PairWatchlistCandidate {
   source: ItemSource;
   order?: number;
   sourceOrder?: number;
+}
+
+export interface PairWatchlistPerformanceSummary {
+  firstResultsReadyMs: number;
+  detailFetchesBeforeFirstRender: number;
+  backgroundSharedFetches: number;
 }
 
 export class PairWatchlistError extends Error {

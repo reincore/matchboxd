@@ -95,7 +95,9 @@ export function usePairingRun() {
           candidate_count: result.items.length,
           user_a_only_count: result.counts.userAOnly,
           user_b_only_count: result.counts.userBOnly,
-          detail_fetches_before_first_render: result.counts.enriched,
+          first_results_ready_ms: result.performance?.firstResultsReadyMs,
+          detail_fetches_before_first_render: result.performance?.detailFetchesBeforeFirstRender,
+          background_shared_fetches: result.performance?.backgroundSharedFetches,
           duration_ms: measureDuration(startedAt),
         });
         completePairingRun(runId, result);

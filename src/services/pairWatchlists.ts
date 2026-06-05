@@ -21,6 +21,7 @@ import {
   trackPerformanceMetric,
 } from './performanceMetrics';
 import {
+  createFirstResultsProgressReporter,
   createWatchlistProgressReporter,
   reportDone,
   reportIntersection,
@@ -37,6 +38,8 @@ import {
   type PairWatchlistResult,
   type PairWatchlistsOptions,
 } from './pairWatchlists/types';
+
+const FIRST_RESULTS_SHARED_LIMIT = 40;
 export { PairWatchlistError } from './pairWatchlists/types';
 export { enrichPairCandidates } from './pairWatchlists/enrichment';
 export type {
@@ -84,6 +87,37 @@ function buildOneSidedStubs(
     .map(({ slug, source, order, sourceOrder }) => (
       buildStubItem(slug, source, { order, sourceOrder })
     ));
+}
+
+function buildSharedStubs(
+  candidates: PairWatchlistCandidate[],
+  startOrder: number,
+): PairWatchlistItem[] {
+  return candidates.map((candidate, index) => (
+    buildStubItem(candidate.slug, 'both', {
+      order: startOrder + index,
+      sourceOrder: candidate.sourceOrder,
+    })
+  ));
+}
+
+function candidatesFromItems(items: PairWatchlistItem[]): PairWatchlistCandidate[] {
+  return items.map(({ slug, source, order, sourceOrder }) => ({
+    slug,
+    source,
+    order,
+    sourceOrder,
+  }));
+}
+
+function replaceItemsBySlug(
+  items: PairWatchlistItem[],
+  replacements: PairWatchlistItem[],
+): PairWatchlistItem[] {
+  if (replacements.length === 0) return items;
+
+  const replacementBySlug = new Map(replacements.map((item) => [item.slug, item]));
+  return items.map((item) => replacementBySlug.get(item.slug) ?? item);
 }
 
 /** Build the list of films both users want to see. */
@@ -168,51 +202,97 @@ export async function pairWatchlists(
     return { items: [], userA: cleanA, userB: cleanB, counts };
   }
 
-  const sharedRankingStartedAt = nowMs();
+  const firstResultsStartedAt = nowMs();
   markRuntime('shared_ranking_started');
-  const sharedItems = overlapCandidates.length > 0
-    ? await enrichPairCandidates(
-      overlapCandidates,
-      detailConcurrency,
-      undefined,
+  markRuntime('first_results_preparation_started');
+  const initialSharedCandidates = overlapCandidates.slice(0, FIRST_RESULTS_SHARED_LIMIT);
+  const remainingSharedCandidates = overlapCandidates.slice(FIRST_RESULTS_SHARED_LIMIT);
+  const reportFirstResultsProgress = initialSharedCandidates.length > 0
+    ? createFirstResultsProgressReporter(
+      initialSharedCandidates.length,
       onProgress,
     )
+    : () => undefined;
+  const initialSharedItems = initialSharedCandidates.length > 0
+    ? await enrichPairCandidates(
+      initialSharedCandidates,
+      detailConcurrency,
+      undefined,
+      undefined,
+      reportFirstResultsProgress,
+    )
     : [];
-  const enrichedSharedBySlug = new Map(sharedItems.map((item) => [item.slug, item]));
-  const sharedItemsWithFallbacks = overlapCandidates.map((candidate) => (
+  const enrichedSharedBySlug = new Map(initialSharedItems.map((item) => [item.slug, item]));
+  const initialSharedItemsWithFallbacks = initialSharedCandidates.map((candidate) => (
     enrichedSharedBySlug.get(candidate.slug) ??
     buildStubItem(candidate.slug, 'both', {
       order: candidate.order,
       sourceOrder: candidate.sourceOrder,
     })
   ));
-  const rankedSharedItems = rankSharedItems(sharedItemsWithFallbacks);
+  const rankedInitialSharedItems = rankSharedItems(initialSharedItemsWithFallbacks);
+  const remainingSharedStubs = buildSharedStubs(
+    remainingSharedCandidates,
+    rankedInitialSharedItems.length,
+  );
   const oneSidedStubs = buildOneSidedStubs(
     userACandidates,
     userBCandidates,
-    rankedSharedItems.length,
+    rankedInitialSharedItems.length + remainingSharedStubs.length,
   );
-  const items = [...rankedSharedItems, ...oneSidedStubs];
-  counts.enriched = rankedSharedItems.filter((item) => item.enriched).length;
-  const sharedRankingDurationMs = measureDuration(sharedRankingStartedAt);
+  const initialItems = [
+    ...rankedInitialSharedItems,
+    ...remainingSharedStubs,
+    ...oneSidedStubs,
+  ];
+  const initialCounts = {
+    ...counts,
+    enriched: rankedInitialSharedItems.filter((item) => item.enriched).length,
+  };
+  const firstResultsReadyMs = measureDuration(runStartedAt);
+  const sharedRankingDurationMs = measureDuration(firstResultsStartedAt);
 
   markRuntime('shared_ranking_completed');
   markRuntime('first_stubs_ready');
-  onStubs?.(items, counts);
+  markRuntime('first_results_ready');
+  onStubs?.(initialItems, initialCounts);
   trackPerformanceMetric('pairing_pipeline', {
     route: 'pair-loading',
     scrape_duration_ms: scrapeDurationMs,
     candidate_selection_duration_ms: selectionDurationMs,
     shared_ranking_duration_ms: sharedRankingDurationMs,
-    total_duration_to_first_results_ms: measureDuration(runStartedAt),
-    candidate_count: items.length,
+    first_results_ready_ms: firstResultsReadyMs,
+    candidate_count: initialItems.length,
     overlap_count: counts.overlap,
     user_a_only_count: counts.userAOnly,
     user_b_only_count: counts.userBOnly,
-    detail_fetches_before_first_render: overlapCandidates.length,
+    detail_fetches_before_first_render: initialSharedCandidates.length,
+    background_shared_fetches: remainingSharedCandidates.length,
   });
+
+  const backgroundSharedItems = await enrichPairCandidates(
+    candidatesFromItems(remainingSharedStubs),
+    detailConcurrency,
+    opts.onItem,
+    undefined,
+  );
+  const finalItems = replaceItemsBySlug(initialItems, backgroundSharedItems);
+  const finalCounts = {
+    ...counts,
+    enriched: finalItems.filter((item) => item.enriched).length,
+  };
 
   reportDone(onProgress);
 
-  return { items, userA: cleanA, userB: cleanB, counts };
+  return {
+    items: finalItems,
+    userA: cleanA,
+    userB: cleanB,
+    counts: finalCounts,
+    performance: {
+      firstResultsReadyMs,
+      detailFetchesBeforeFirstRender: initialSharedCandidates.length,
+      backgroundSharedFetches: remainingSharedCandidates.length,
+    },
+  };
 }

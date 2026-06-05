@@ -56,8 +56,36 @@ export function reportIntersection(
 ): void {
   onProgress?.({
     stage: 'intersection',
-    message: `Found ${overlapCount} shared film${overlapCount === 1 ? '' : 's'} — ranking matches…`,
+    message: overlapCount > 0
+      ? `Found ${overlapCount} shared film${overlapCount === 1 ? '' : 's'} — preparing matches…`
+      : 'No shared films found — preparing watchlist ideas…',
   });
+}
+
+export function createFirstResultsProgressReporter(
+  total: number,
+  onProgress: ProgressHandler,
+): () => void {
+  let loaded = 0;
+
+  onProgress?.({
+    stage: 'first-results',
+    message: total > 0
+      ? `Preparing your first mutual matches… 0/${total}`
+      : 'Preparing your first mutual matches…',
+    detailsLoaded: 0,
+    detailsTotal: total,
+  });
+
+  return () => {
+    loaded += 1;
+    onProgress?.({
+      stage: 'first-results',
+      message: `Preparing your first mutual matches… ${loaded}/${total}`,
+      detailsLoaded: loaded,
+      detailsTotal: total,
+    });
+  };
 }
 
 export function createDetailProgressReporter(
